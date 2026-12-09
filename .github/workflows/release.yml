@@ -43,8 +43,11 @@ jobs:
       - name: Verify dotnet SDK
         run: dotnet --info
 
+      - name: Install UI dependencies
+        run: npm ci --no-audit --no-fund
+
       - name: Build and package unsigned .dbxp candidate
-        run: node scripts/build.mjs --target=${{ matrix.target }}
+        run: node scripts/build.mjs --skip-install --target=${{ matrix.target }}
 
       - name: Upload candidate artifacts
         uses: actions/upload-artifact@v4

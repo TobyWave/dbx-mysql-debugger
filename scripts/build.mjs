@@ -56,7 +56,12 @@ for (const t of targetsToBuild) {
 }
 
 const hostInfo = TARGET_MAP[HOST_TARGET_KEY];
-const npmCli = process.env.npm_execpath || join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js");
+const npmCli = process.env.npm_execpath
+  || [
+    join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js"),
+    join(dirname(process.execPath), "..", "lib", "node_modules", "npm", "bin", "npm-cli.js"),
+  ].find((p) => existsSync(p))
+  || "npm";
 const local = (name) => join(project, "node_modules", name);
 const sidecarRoot = join(project, "backend", "out", "sidecar");
 const shimDirectory = join(project, "tools", "bin");
