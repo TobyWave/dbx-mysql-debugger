@@ -1,0 +1,91 @@
+{
+  "$schema": "https://raw.githubusercontent.com/t8y2/dbx/main/plugins/manifest.schema.json",
+  "manifest_version": 1,
+  "id": "dbx-mysql-debugger",
+  "name": "MySQL Debugger",
+  "version": "1.0.0",
+  "publisher": "duanzhitao",
+  "description": "Cross-platform MySQL & MariaDB debugger for stored procedures, functions, triggers, events, and SQL scripts: step debugging, conditional/hit-count breakpoints, non-stopping Logpoints & Watchpoints (break on variable change), external-client Attach mode, target-side temporary table & @@session.* watch/preview, live intermediate result streaming, visual EXPLAIN & Query Profiler metrics comparison, Data Viewer (Text/JSON/XML/Hex/Image), Call Hierarchy & Find References, CodeMirror 6 SQL editor with semantic diagnostics & F2 local rename, SSL/SSH ProxyJump quick connect, GTID/InnoDB support, rollback sandbox, and DBX AI diagnostics.",
+  "icon": "assets/plugin.svg",
+  "permissions": [
+    "host.workbench",
+    "host.storage",
+    "host.connections:read",
+    "host.events",
+    "host.ai"
+  ],
+  "engines": {
+    "dbx": ">=0.6.31",
+    "host_api": "1"
+  },
+  "entrypoints": {
+    "backend": {
+      "executable": "bin/dbx-mysql-debugger"
+    },
+    "ui": {
+      "root": "ui",
+      "entry": "ui/index.html"
+    }
+  },
+  "contributions": [
+    {
+      "type": "workbench",
+      "id": "dbx-mysql-debugger.workbench",
+      "label": "MySQL Debugger",
+      "description": "Stored procedure, function, trigger, event, and SQL script debugger for MySQL & MariaDB.",
+      "icon": "assets/plugin.svg"
+    },
+    {
+      "type": "context-menu",
+      "id": "dbx-mysql-debugger.open",
+      "label": "Open MySQL Debugger",
+      "menu": "connection",
+      "dynamic": true,
+      "icon": "assets/plugin.svg"
+    },
+    {
+      "type": "command",
+      "id": "dbx-mysql-debugger.open.command",
+      "label": "Open MySQL Debugger",
+      "icon": "assets/plugin.svg",
+      "action": {
+        "type": "open-workbench",
+        "workbench": "dbx-mysql-debugger.workbench",
+        "presentation": "tab"
+      }
+    },
+    {
+      "type": "menus",
+      "id": "dbx-mysql-debugger.menus",
+      "items": [
+        {
+          "location": "appSidebar",
+          "command": "dbx-mysql-debugger.open.command",
+          "group": "navigation",
+          "order": 50,
+          "default_visible": true
+        },
+        {
+          "location": "commandPalette",
+          "command": "dbx-mysql-debugger.open.command",
+          "group": "navigation",
+          "order": 50
+        }
+      ]
+    }
+  ],
+  "localizations": {
+    "zh-CN": {
+      "name": "MySQL 存过调试器",
+      "description": "跨平台 MySQL / MariaDB 专业调试器，支持存储过程、函数、触发器、定时事件与双模式独立 SQL 脚本：全套单步调试、条件/命中次数断点、Logpoint 日志断点与 Watchpoint 变量变更断点、外部业务调用监听（Attach）、临时表与 @@session.* 实时求值/预览、中间结果集流式回显、可视化 EXPLAIN 计划树与 SHOW STATUS 多轮性能对比、数据查看器（Text/JSON/XML/Hex/图片）、调用层次与引用查找、CM6 语义诊断与 F2 局部变量重命名、SSL/SSH ProxyJump 隧道直连、GTID/InnoDB 兼容、回滚沙箱与 DBX AI 诊断。",
+      "contributions": {
+        "dbx-mysql-debugger.workbench": {
+          "label": "MySQL 调试器",
+          "description": "存储过程、函数、触发器、定时事件与 SQL 脚本调试器（支持 MySQL 5.7–9.x / MariaDB）。"
+        },
+        "dbx-mysql-debugger.open": { "label": "打开 MySQL 调试器" },
+        "dbx-mysql-debugger.open.command": { "label": "打开 MySQL 调试器" }
+      }
+    }
+  }
+}

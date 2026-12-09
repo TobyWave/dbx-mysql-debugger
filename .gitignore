@@ -1,0 +1,15 @@
+/dist/
+/.dbx-dev/
+.dbx-repository-signing-key.env
+.DS_Store
+*.log
+/node_modules/
+/ui/
+/target/
+/tools/
+/backend/out/
+/backend/target/
+**/bin/
+**/obj/
+/backend/tests/testsettings.local.json
+HANDOFF.md

@@ -1,0 +1,17 @@
+schema_version = 1
+
+# The DBX plugin CLI only knows Rust and Go backends, so the .NET sidecar is declared
+# as a Rust backend. backend/Cargo.toml is a stub and scripts/build.ps1 puts a cargo
+# shim (tools/bin/cargo.exe) on PATH that copies the prebuilt .NET executable into the
+# output directory the CLI expects. No Rust toolchain is involved.
+[backend]
+language = "rust"
+directory = "backend"
+binary = "dbx-mysql-debugger"
+
+[package]
+include = ["assets", "ui"]
+
+[dev]
+ui_build = ["npm", "run", "build"]
+ui_watch = ["npm", "run", "build:watch"]

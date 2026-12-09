@@ -1,0 +1,112 @@
+name: Release DBX Plugin Candidates
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: windows-x64
+          - os: macos-latest
+            target: darwin-arm64
+          - os: ubuntu-latest
+            target: linux-x64
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Setup .NET 11 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "11.0.x"
+          dotnet-quality: "preview"
+
+      - name: Verify dotnet SDK
+        run: dotnet --info
+
+      - name: Build and package unsigned .dbxp candidate
+        run: node scripts/build.mjs --target=${{ matrix.target }}
+
+      - name: Upload candidate artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: candidate-${{ matrix.target }}
+          path: |
+            dist/*.dbxp
+            dist/*.artifact.json
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Download all candidate artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate release-candidates.json
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const manifest = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
+            const dir = "release-assets";
+            const artifactFiles = fs.readdirSync(dir).filter((f) => f.endsWith(".artifact.json")).sort();
+            const artifacts = artifactFiles.map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")));
+            const payload = {
+              schemaVersion: 1,
+              plugin: {
+                id: manifest.id,
+                publisher: manifest.publisher,
+                version: manifest.version,
+                name: manifest.name,
+                description: manifest.description,
+                permissions: [...new Set(manifest.permissions || [])].sort(),
+              },
+              artifacts,
+            };
+            fs.writeFileSync(path.join(dir, "release-candidates.json"), JSON.stringify(payload, null, 2) + "\n");
+            console.log(JSON.stringify(payload, null, 2));
+          '
+
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          files: |
+            release-assets/*.dbxp
+            release-assets/*.artifact.json
+            release-assets/release-candidates.json

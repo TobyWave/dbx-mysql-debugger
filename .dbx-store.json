@@ -1,0 +1,28 @@
+{
+  "name": "MySQL Debugger",
+  "description": "Cross-platform MySQL & MariaDB debugger for stored procedures, functions, triggers, events, and SQL scripts with Logpoints, Watchpoints, external Attach mode, temporary-table evaluation, visual EXPLAIN profiler, and AI diagnostics.",
+  "icon": "assets/plugin.svg",
+  "tags": [
+    "mysql",
+    "mariadb",
+    "debugger",
+    "sql",
+    "stored-procedure",
+    "profiler"
+  ],
+  "permissions": [
+    "host.ai",
+    "host.connections:read",
+    "host.events",
+    "host.storage",
+    "host.workbench"
+  ],
+  "homepage": "https://github.com/bbr166tcdse/dbx-mysql-debugger",
+  "license": "MIT",
+  "localizations": {
+    "zh-CN": {
+      "name": "MySQL 存过调试器",
+      "description": "跨平台 MySQL / MariaDB 专业调试器，支持存储过程、函数、触发器、定时事件与独立 SQL 脚本：全套单步、条件/命中/日志/变量变更断点、外部调用监听（Attach）、临时表与 @@session.* 实时求值预览、可视化 EXPLAIN 计划树与性能对比、调用层次与 AI 诊断。"
+    }
+  }
+}

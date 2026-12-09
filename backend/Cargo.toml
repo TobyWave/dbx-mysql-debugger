@@ -1,0 +1,10 @@
+# This file only satisfies the packaging validation of the DBX plugin CLI.
+# The real backend is a .NET sidecar; see ../scripts/build.ps1.
+# Keep name and version in sync with ../manifest.json (id and version).
+
+[package]
+name = "dbx-mysql-debugger"
+version = "1.0.0"
+edition = "2021"
+
+[workspace]
