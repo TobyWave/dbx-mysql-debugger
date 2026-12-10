@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using DbxMySqlDebugger.Logging;
@@ -8,20 +7,21 @@ using DbxMySqlDebugger.Logging;
 namespace DbxMySqlDebugger.Connections;
 
 /// <summary>
-/// Persists quick-connect passwords securely across all platforms:
+/// Persists quick-connect passwords exclusively through OS-managed credential stores:
 /// <list type="bullet">
 ///   <item><description>Windows: DPAPI (<c>CurrentUser</c> scope)</description></item>
-///   <item><description>macOS: Keychain via <c>/usr/bin/security</c> with AES-256-GCM (<c>0600</c>) fallback</description></item>
-///   <item><description>Linux: libsecret (<c>secret-tool</c>) with AES-256-GCM (<c>0600</c>) fallback</description></item>
+///   <item><description>macOS: Keychain via <c>/usr/bin/security -i</c> over stdin (never passing secrets in argv)</description></item>
+///   <item><description>Linux: libsecret (<c>secret-tool store</c>) over stdin</description></item>
 /// </list>
-/// Passwords are never stored in plaintext and are never sent back to the frontend.
+/// Never silently degrades to file-derived obfuscation when no OS credential store is available,
+/// never stores plaintext passwords, and never returns secrets to the frontend.
 /// </summary>
 public sealed class QuickSecretStore
 {
     private const int CryptProtectUiForbidden = 0x1;
     private const string KeychainService = "dbx-mysql-debugger";
     private const string PrefixDpapi = "dpapi:";
-    private const string PrefixAesGcm = "aesgcm:";
+    private const string PrefixMacB64 = "b64:";
     private const string MarkerMacKeychain = "keychain:v1";
     private const string MarkerLibSecret = "libsecret:v1";
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("dbx-mysql-debugger.quick-secrets.v1");
@@ -29,12 +29,12 @@ public sealed class QuickSecretStore
     private readonly object _gate = new();
     private readonly string _filePath;
     private readonly Dictionary<string, string> _entries = new(StringComparer.Ordinal);
-    private readonly bool _preferFileFallback;
+    private readonly bool _disableOsKeychain;
 
-    public QuickSecretStore(string? filePath = null, bool preferFileFallback = false)
+    public QuickSecretStore(string? filePath = null, bool disableOsKeychain = false)
     {
         _filePath = filePath ?? ResolveDefaultPath();
-        _preferFileFallback = preferFileFallback;
+        _disableOsKeychain = disableOsKeychain;
         Load();
     }
 
@@ -60,16 +60,25 @@ public sealed class QuickSecretStore
         return UnprotectEntry(id, stored);
     }
 
-    public void Save(string id, string password)
+    /// <summary>
+    /// Saves <paramref name="password"/> using the OS credential store.
+    /// Returns <c>false</c> without writing anything to disk if no OS credential store is available.
+    /// </summary>
+    public bool Save(string id, string password)
     {
-        if (string.IsNullOrEmpty(id)) return;
+        if (string.IsNullOrEmpty(id)) return false;
         var encoded = ProtectEntry(id, password);
-        if (encoded is null) return;
+        if (encoded is null)
+        {
+            Delete(id);
+            return false;
+        }
         lock (_gate)
         {
             _entries[id] = encoded;
             PersistLocked();
         }
+        return true;
     }
 
     public void Delete(string id)
@@ -89,37 +98,38 @@ public sealed class QuickSecretStore
 
     private string? ProtectEntry(string id, string plaintext)
     {
-        if (!_preferFileFallback)
+        if (_disableOsKeychain) return null;
+
+        if (OperatingSystem.IsWindows())
         {
-            if (OperatingSystem.IsWindows())
-            {
-                var dpapi = ProtectDpapi(plaintext);
-                if (dpapi is not null) return PrefixDpapi + dpapi;
-            }
-            else if (OperatingSystem.IsMacOS())
-            {
-                if (SaveMacKeychain(id, plaintext)) return MarkerMacKeychain;
-            }
-            else if (OperatingSystem.IsLinux())
-            {
-                if (SaveLibSecret(id, plaintext)) return MarkerLibSecret;
-            }
+            var dpapi = ProtectDpapi(plaintext);
+            return dpapi is not null ? PrefixDpapi + dpapi : null;
         }
-        return ProtectAesGcm(plaintext);
+        if (OperatingSystem.IsMacOS())
+        {
+            return SaveMacKeychain(id, plaintext) ? MarkerMacKeychain : null;
+        }
+        if (OperatingSystem.IsLinux())
+        {
+            return SaveLibSecret(id, plaintext) ? MarkerLibSecret : null;
+        }
+        return null;
     }
 
     private string? UnprotectEntry(string id, string stored)
     {
+        if (_disableOsKeychain) return null;
+
         if (stored == MarkerMacKeychain)
             return OperatingSystem.IsMacOS() ? ReadMacKeychain(id) : null;
         if (stored == MarkerLibSecret)
             return OperatingSystem.IsLinux() ? ReadLibSecret(id) : null;
-        if (stored.StartsWith(PrefixAesGcm, StringComparison.Ordinal))
-            return UnprotectAesGcm(stored[PrefixAesGcm.Length..]);
         if (stored.StartsWith(PrefixDpapi, StringComparison.Ordinal))
             return UnprotectDpapi(stored[PrefixDpapi.Length..]);
-        // Legacy v0.7.x bare base64 DPAPI format on Windows.
-        return UnprotectDpapi(stored);
+        // Legacy v0.7.x bare base64 DPAPI format on Windows only; refuse unsupported/legacy weak schemes.
+        if (OperatingSystem.IsWindows() && !stored.Contains(':'))
+            return UnprotectDpapi(stored);
+        return null;
     }
 
     private static string ResolveDefaultPath()
@@ -171,79 +181,56 @@ public sealed class QuickSecretStore
         }
     }
 
-    // ------------------------------------------------------------ Cross-platform AES-256-GCM fallback
+    // ------------------------------------------------------------ macOS Keychain (/usr/bin/security -i over stdin)
 
-    private byte[] DeriveMachineUserKey()
+    public static string? BuildMacKeychainAddCommand(string account, string password)
     {
-        var material = new StringBuilder(256);
-        material.Append("dbx-mysql-debugger:aesgcm:v1|");
-        material.Append(Environment.UserName).Append('|');
-        material.Append(Environment.MachineName).Append('|');
-        material.Append(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)).Append('|');
-        material.Append(Path.GetFullPath(_filePath));
-        return SHA256.HashData(Encoding.UTF8.GetBytes(material.ToString()));
+        // Reject characters that could break interactive `security -i` token parsing.
+        if (string.IsNullOrWhiteSpace(account)) return null;
+        foreach (var ch in account)
+        {
+            if (ch is '"' or '\'' or '\\' or '\r' or '\n' or '\0' || char.IsControl(ch))
+                return null;
+        }
+        var encoded = PrefixMacB64 + Convert.ToBase64String(Encoding.UTF8.GetBytes(password));
+        return $"add-generic-password -U -s \"{KeychainService}\" -a \"{account}\" -w \"{encoded}\"\n";
     }
 
-    private string? ProtectAesGcm(string plaintext)
+    public static string DecodeMacKeychainValue(string raw)
     {
-        try
+        var trimmed = raw.TrimEnd('\r', '\n');
+        if (trimmed.StartsWith(PrefixMacB64, StringComparison.Ordinal))
         {
-            var key = DeriveMachineUserKey();
-            var plainBytes = Encoding.UTF8.GetBytes(plaintext);
-            var nonce = RandomNumberGenerator.GetBytes(12);
-            var tag = new byte[16];
-            var cipher = new byte[plainBytes.Length];
-            using var aes = new AesGcm(key, 16);
-            aes.Encrypt(nonce, plainBytes, cipher, tag, Entropy);
-
-            var payload = new byte[12 + 16 + cipher.Length];
-            Buffer.BlockCopy(nonce, 0, payload, 0, 12);
-            Buffer.BlockCopy(tag, 0, payload, 12, 16);
-            Buffer.BlockCopy(cipher, 0, payload, 28, cipher.Length);
-            return PrefixAesGcm + Convert.ToBase64String(payload);
+            try
+            {
+                return Encoding.UTF8.GetString(Convert.FromBase64String(trimmed[PrefixMacB64.Length..]));
+            }
+            catch (FormatException)
+            {
+                return trimmed;
+            }
         }
-        catch
-        {
-            return null;
-        }
+        return trimmed;
     }
 
-    private string? UnprotectAesGcm(string encoded)
+    private static bool SaveMacKeychain(string account, string password)
     {
-        try
-        {
-            var payload = Convert.FromBase64String(encoded);
-            if (payload.Length < 28) return null;
-            var key = DeriveMachineUserKey();
-            var nonce = payload.AsSpan(0, 12);
-            var tag = payload.AsSpan(12, 16);
-            var cipher = payload.AsSpan(28);
-            var plain = new byte[cipher.Length];
-            using var aes = new AesGcm(key, 16);
-            aes.Decrypt(nonce, cipher, tag, plain, Entropy);
-            return Encoding.UTF8.GetString(plain);
-        }
-        catch
-        {
-            return null;
-        }
+        var command = BuildMacKeychainAddCommand(account, password);
+        if (command is null) return false;
+        // Pass the secret over `security -i` stdin so the password never appears in process argv / `ps`.
+        return RunHelper("/usr/bin/security", ["-i"], stdin: command).ExitCode == 0;
     }
-
-    // ------------------------------------------------------------ macOS Keychain (/usr/bin/security)
-
-    private static bool SaveMacKeychain(string account, string password) =>
-        RunHelper("/usr/bin/security", ["add-generic-password", "-U", "-s", KeychainService, "-a", account, "-w", password], stdin: null).ExitCode == 0;
 
     private static string? ReadMacKeychain(string account)
     {
         var res = RunHelper("/usr/bin/security", ["find-generic-password", "-s", KeychainService, "-a", account, "-w"], stdin: null);
-        return res.ExitCode == 0 ? res.Stdout.TrimEnd('\r', '\n') : null;
+        return res.ExitCode == 0 ? DecodeMacKeychainValue(res.Stdout) : null;
     }
 
     private static void DeleteMacKeychain(string account) =>
         _ = RunHelper("/usr/bin/security", ["delete-generic-password", "-s", KeychainService, "-a", account], stdin: null);
 
-    // ------------------------------------------------------------ Linux libsecret (secret-tool)
+    // ------------------------------------------------------------ Linux libsecret (secret-tool over stdin)
 
     private static bool SaveLibSecret(string account, string password) =>
         RunHelper("secret-tool", ["store", "--label=DBX MySQL Debugger", "service", KeychainService, "account", account], stdin: password).ExitCode == 0;

@@ -94,19 +94,37 @@ function checkVersions() {
   return manifest.version;
 }
 
+function resolveGitRevision() {
+  if (process.env.GITHUB_SHA && /^[0-9a-f]{7,40}$/i.test(process.env.GITHUB_SHA)) {
+    return process.env.GITHUB_SHA.trim();
+  }
+  try {
+    const res = spawnSync("git", ["rev-parse", "HEAD"], { cwd: project, encoding: "utf8", shell: false });
+    if (res.status === 0 && res.stdout && /^[0-9a-f]{7,40}$/i.test(res.stdout.trim())) {
+      return res.stdout.trim();
+    }
+  } catch {}
+  return "";
+}
+
 function publishSidecar(targetKey, outDir) {
   const info = TARGET_MAP[targetKey];
   for (const directory of ["backend/src/Host/bin", "backend/src/Host/obj", "backend/src/Core/bin", "backend/src/Core/obj"]) {
     rmSync(join(project, directory), { recursive: true, force: true });
   }
   rmSync(outDir, { recursive: true, force: true });
-  run(`Publishing the sidecar (${targetKey} / ${info.rid})`, "dotnet", [
+  const revision = resolveGitRevision();
+  const publishArgs = [
     "publish", join("backend", "src", "Host", "DbxMySqlDebugger.csproj"),
     "-c", "Release", "-r", info.rid, "--self-contained", "true",
     "-p:PublishSingleFile=true", "-p:PublishTrimmed=true", "-p:TrimMode=partial",
-    "-p:EnableCompressionInSingleFile=true", "-o", outDir,
+    "-p:EnableCompressionInSingleFile=true",
+    "-p:IncludeSourceRevisionInInformationalVersion=true",
+    "-o", outDir,
     "-nologo", "-v", "q",
-  ]);
+  ];
+  if (revision) publishArgs.push(`-p:SourceRevisionId=${revision}`);
+  run(`Publishing the sidecar (${targetKey} / ${info.rid})`, "dotnet", publishArgs);
   const binaryPath = join(outDir, "dbx-mysql-debugger" + info.suffix);
   if (!existsSync(binaryPath)) fail(`the sidecar executable was not produced at ${binaryPath}`);
   if (process.platform !== "win32") {

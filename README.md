@@ -1,6 +1,6 @@
-# DBX MySQL 存储过程调试器（v1.0.0）
+# DBX MySQL 存储过程调试器（v1.0.1）
 
-[![Version](https://img.shields.io/badge/version-1.0.0-blue.svg)](./manifest.json)
+[![Version](https://img.shields.io/badge/version-1.0.1-blue.svg)](./manifest.json)
 [![Engine](https://img.shields.io/badge/engine-0.2.4-teal.svg)](./backend/engine/engine.sql)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 
@@ -67,7 +67,7 @@ npm run build:plugin            # 校验版本号 → svelte-check → vite buil
 node scripts/build.mjs --target=all --skip-package  # 跨平台编译全部 5 端 sidecar（windows-x64 / windows-arm64 / darwin-arm64 / darwin-x64 / linux-x64）；在对应目标 OS 上执行 npm run build:plugin 生成 .dbxp
 ```
 
-产物位于 `dist/dbx-mysql-debugger-1.0.0-<platform>.dbxp`。
+产物位于 `dist/dbx-mysql-debugger-1.0.1-<platform>.dbxp`。
 
 开发与测试命令：
 

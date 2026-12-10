@@ -161,8 +161,15 @@ public sealed partial class Plugin
             }
             var version = await ProbeServerAsync(effective, cancellation);
             _connections.Register(effective);
-            if (savePassword) _quickSecrets.Save(connectionId, endpoint.Password);
-            else _quickSecrets.Delete(connectionId);
+            if (savePassword)
+            {
+                if (!_quickSecrets.Save(connectionId, endpoint.Password))
+                    Log.Warn($"OS credential store unavailable; password for {connectionId} was not persisted to disk.");
+            }
+            else
+            {
+                _quickSecrets.Delete(connectionId);
+            }
             Log.Info($"Quick-connected {endpoint}, server {version}");
             return new JsonObject
             {

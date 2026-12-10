@@ -2,6 +2,16 @@
 
 All notable changes to **DBX MySQL Debugger (`dbx-mysql-debugger`)** are documented in this file.
 
+## [1.0.1] - 2026-12-10
+
+Security hardening & DBX Store review fixes:
+
+- **Publisher Alignment**: Updated `manifest.json` publisher to `tobywave` to match the GitHub owner account (`TobyWave`).
+- **Credential Storage Hardening (`QuickSecretStore`)**:
+  - Removed the file-derived AES fallback when no OS credential store is available; `Save()` now explicitly refuses to persist passwords to disk without an OS keyring (Windows DPAPI, macOS Keychain, or Linux `secret-tool`).
+  - Updated macOS Keychain writes to pass Base64-encoded secrets over `/usr/bin/security -i` `stdin` instead of process `argv` so passwords are never visible in `ps`.
+- **Build Provenance**: Upgraded `@dbx-app/plugin-cli` to `0.1.11`, embedded Git commit SHA (`SourceRevisionId`) into the .NET 11 sidecar binaries, and included full `source` provenance (`revision`, `dirty: false`, `workflowRunUrl`) in `release-candidates.json`.
+
 ## [1.0.0] - 2026-12-09
 
 First public Marketplace release — full parity with and key capabilities surpassing dbForge Studio for MySQL.

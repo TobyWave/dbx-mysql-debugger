@@ -3,8 +3,8 @@
   "manifest_version": 1,
   "id": "dbx-mysql-debugger",
   "name": "MySQL Debugger",
-  "version": "1.0.0",
-  "publisher": "duanzhitao",
+  "version": "1.0.1",
+  "publisher": "tobywave",
   "description": "Cross-platform MySQL & MariaDB debugger for stored procedures, functions, triggers, events, and SQL scripts: step debugging, conditional/hit-count breakpoints, non-stopping Logpoints & Watchpoints (break on variable change), external-client Attach mode, target-side temporary table & @@session.* watch/preview, live intermediate result streaming, visual EXPLAIN & Query Profiler metrics comparison, Data Viewer (Text/JSON/XML/Hex/Image), Call Hierarchy & Find References, CodeMirror 6 SQL editor with semantic diagnostics & F2 local rename, SSL/SSH ProxyJump quick connect, GTID/InnoDB support, rollback sandbox, and DBX AI diagnostics.",
   "icon": "assets/plugin.svg",
   "permissions": [

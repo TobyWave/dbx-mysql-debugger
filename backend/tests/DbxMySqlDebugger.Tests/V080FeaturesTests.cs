@@ -124,26 +124,28 @@ public class V080UnitTests
     }
 
     [Fact]
-    public void QuickSecretStore_cross_platform_aes_gcm_fallback_encrypts_reloads_and_deletes()
+    public void QuickSecretStore_refuses_to_persist_without_os_keychain_and_formats_macos_stdin_command()
     {
-        var tempFile = Path.Combine(Path.GetTempPath(), $"dbx-aes-test-{Guid.NewGuid():N}.json");
+        var tempFile = Path.Combine(Path.GetTempPath(), $"dbx-no-keychain-test-{Guid.NewGuid():N}.json");
         try
         {
-            var store1 = new QuickSecretStore(tempFile, preferFileFallback: true);
-            store1.Save("quick:linux-dev", "P@ssw0rd-跨平台!");
-            Assert.True(store1.HasSecret("quick:linux-dev"));
+            var store = new QuickSecretStore(tempFile, disableOsKeychain: true);
+            Assert.False(store.Save("quick:linux-headless", "P@ssw0rd-跨平台!"));
+            Assert.False(store.HasSecret("quick:linux-headless"));
+            Assert.Null(store.TryGet("quick:linux-headless"));
+            Assert.False(File.Exists(tempFile));
 
-            var disk = File.ReadAllText(tempFile);
-            Assert.Contains("aesgcm:", disk);
-            Assert.DoesNotContain("P@ssw0rd", disk);
+            // macOS Keychain interactive stdin command encodes password as ASCII b64: without exposing plaintext in argv.
+            var cmd = QuickSecretStore.BuildMacKeychainAddCommand("quick:mac-dev", "P@ss\"w0rd-\n中文!");
+            Assert.NotNull(cmd);
+            Assert.StartsWith("add-generic-password -U -s \"dbx-mysql-debugger\" -a \"quick:mac-dev\" -w \"b64:", cmd);
+            Assert.DoesNotContain("P@ss", cmd);
+            var start = cmd!.IndexOf("b64:", StringComparison.Ordinal);
+            var end = cmd.IndexOf('"', start);
+            Assert.Equal("P@ss\"w0rd-\n中文!", QuickSecretStore.DecodeMacKeychainValue(cmd[start..end]));
 
-            var store2 = new QuickSecretStore(tempFile, preferFileFallback: true);
-            Assert.Equal("P@ssw0rd-跨平台!", store2.TryGet("quick:linux-dev"));
-
-            store2.Delete("quick:linux-dev");
-            var store3 = new QuickSecretStore(tempFile, preferFileFallback: true);
-            Assert.False(store3.HasSecret("quick:linux-dev"));
-            Assert.Null(store3.TryGet("quick:linux-dev"));
+            // Reject unsafe account names containing quotes/newlines.
+            Assert.Null(QuickSecretStore.BuildMacKeychainAddCommand("bad\"acct", "secret"));
         }
         finally
         {
